@@ -1,0 +1,1129 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Passport Photo Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background-color: #f3f4f6;
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            height: 500px;
+            margin: 0 auto;
+            border: 2px solid #e5e7eb;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .crop-box {
+            position: absolute;
+            border: 2px dashed #ffffff;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+            cursor: move;
+            user-select: none;
+        }
+        .crop-handle {
+            position: absolute;
+            background: #ffffff;
+            border: 2px solid #3b82f6;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+        }
+        .crop-handle.nw { top: -6px; left: -6px; cursor: nw-resize; }
+        .crop-handle.ne { top: -6px; right: -6px; cursor: ne-resize; }
+        .crop-handle.sw { bottom: -6px; left: -6px; cursor: sw-resize; }
+        .crop-handle.se { bottom: -6px; right: -6px; cursor: se-resize; }
+        .crop-handle.n { top: -6px; left: 50%; transform: translateX(-50%); cursor: n-resize; }
+        .crop-handle.s { bottom: -6px; left: 50%; transform: translateX(-50%); cursor: s-resize; }
+        .crop-handle.w { top: 50%; left: -6px; transform: translateY(-50%); cursor: w-resize; }
+        .crop-handle.e { top: 50%; right: -6px; transform: translateY(-50%); cursor: e-resize; }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Main Application Container -->
+    <div class="max-w-6xl w-full bg-white rounded-2xl shadow-xl overflow-hidden p-6 md:p-10 mb-8">
+        <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-2">Passport Photo Editor</h1>
+        <p class="text-center text-gray-500 mb-8">Crop, add a border, write your name and date, and create a printable sheet.</p>
+
+        <!-- Main Workspace and Controls -->
+        <div class="flex justify-around flex-col lg:flex-row gap-8">
+            <!-- Canvas Area -->
+            <div class="flex flex-col items-center gap-4">
+                <div class="canvas-container">
+                    <canvas id="photoCanvas" class="rounded-xl"></canvas>
+                    <div id="cropBox" class="crop-box hidden">
+                        <div class="crop-handle nw" data-handle="nw"></div>
+                        <div class="crop-handle ne" data-handle="ne"></div>
+                        <div class="crop-handle sw" data-handle="sw"></div>
+                        <div class="crop-handle se" data-handle="se"></div>
+                        <div class="crop-handle n" data-handle="n"></div>
+                        <div class="crop-handle s" data-handle="s"></div>
+                        <div class="crop-handle w" data-handle="w"></div>
+                        <div class="crop-handle e" data-handle="e"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Controls Panel -->
+            <div class="lg:w-96 p-6 bg-gray-50 rounded-xl flex flex-col gap-6 shadow-inner">
+                <!-- Upload & Crop -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">1. Upload & Crop</h2>
+                    <p class="text-sm text-gray-500 mb-4">Click "Upload Photo" to begin. Drag the image to position it in the crop box.</p>
+                    <input type="file" id="imageInput" class="hidden" accept="image/*">
+                    <button id="uploadBtn" class="w-full bg-indigo-600 text-white font-medium py-3 px-6 rounded-lg hover:bg-indigo-700 transition-colors shadow-md">
+                        Upload Photo
+                    </button>
+                    <div class="flex items-center gap-2 mt-3">
+                        <button id="zoomOutBtn" class="flex-1 bg-gray-300 text-gray-800 font-medium py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors shadow-md">
+                            Zoom Out
+                        </button>
+                        <button id="zoomInBtn" class="flex-1 bg-gray-300 text-gray-800 font-medium py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors shadow-md">
+                            Zoom In
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 mt-3">
+                        <input type="checkbox" id="customCropToggle" class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <label for="customCropToggle" class="text-sm text-gray-700 select-none">Custom Aspect Ratio</label>
+                    </div>
+                    
+                    <!-- Custom Crop Size Controls -->
+                    <div id="customCropControls" class="mt-3 space-y-2 hidden">
+                        <div class="flex gap-2">
+                            <div class="flex-1">
+                                <label class="text-xs text-gray-600">Width (px)</label>
+                                <input type="number" id="cropWidth" min="50" max="500" class="w-full p-2 text-sm rounded border border-gray-300">
+                            </div>
+                            <div class="flex-1">
+                                <label class="text-xs text-gray-600">Height (px)</label>
+                                <input type="number" id="cropHeight" min="50" max="500" class="w-full p-2 text-sm rounded border border-gray-300">
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button id="cropBtn" class="w-full mt-3 bg-green-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-green-600 transition-colors shadow-md">
+                        Apply Crop
+                    </button>
+                </div>
+
+                <!-- Text & Border -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">2. Add Details</h2>
+                    <div class="flex flex-col gap-4">
+                        <input type="text" id="nameInput" placeholder="Enter Name" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="dateInput" placeholder="Enter Date (DD/MM/YYYY)" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        
+                        <div class="flex items-center gap-2">
+                             <label for="borderSize" class="text-gray-600 select-none">Border Size (px):</label>
+                            <input type="range" id="borderSize" min="0" max="10" value="0" class="w-full">
+                            <span id="borderValue" class="text-sm text-gray-500">0</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="textSize" class="text-gray-600 select-none">Text Size (px):</label>
+                            <input type="range" id="textSize" min="10" max="40" value="20" class="w-full">
+                            <span id="textValue" class="text-sm text-gray-500">20</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="textColor" class="text-gray-600 select-none">Text Color:</label>
+                            <input type="color" id="textColor" value="#000000" class="h-8 w-8 rounded-lg border border-gray-300">
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <label class="text-gray-600 select-none">Text Style:</label>
+                            <div class="flex gap-2">
+                                <button id="boldToggle" class="px-3 py-1 text-sm border rounded hover:bg-gray-100" style="font-weight: bold;">B</button>
+                                <button id="italicToggle" class="px-3 py-1 text-sm border rounded hover:bg-gray-100" style="font-style: italic;">I</button>
+                                <button id="underlineToggle" class="px-3 py-1 text-sm border rounded hover:bg-gray-100" style="text-decoration: underline;">U</button>
+                            </div>
+                        </div>
+                    </div>
+                    <button id="applyDetailsBtn" class="w-full mt-4 bg-gray-800 text-white font-medium py-3 px-6 rounded-lg hover:bg-gray-900 transition-colors shadow-md">
+                        Apply Name, Date & Border
+                    </button>
+                </div>
+
+                <!-- Print & Download -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">3. Print & Download</h2>
+                    <div class="flex flex-col md:flex-row gap-4 mb-4">
+                        <div class="flex-1">
+                            <label for="printCount" class="block text-sm font-medium text-gray-700 mb-1">Number of Photos</label>
+                            <select id="printCount" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="1">1 Photo</option>
+                                <option value="2">2 Photos</option>
+                                <option value="4">4 Photos</option>
+                                <option value="6">6 Photos</option>
+                                <option value="8">8 Photos</option>
+                                <option value="10">10 Photos</option>
+                                <option value="12">12 Photos</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="downloadBtn" class="w-full bg-sky-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-sky-600 transition-colors shadow-md">
+                        Download Photo with Edits
+                    </button>
+                    <button id="downloadPrintableBtn" class="w-full mt-2 bg-purple-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-purple-600 transition-colors shadow-md">
+                        Generate & Download Printable Sheet
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Box -->
+    <div id="messageBox" class="fixed bottom-4 right-4 bg-gray-800 text-white p-4 rounded-lg shadow-xl hidden transition-all duration-300">
+        <p id="messageText"></p>
+    </div>
+
+<script>
+    // Constants for canvas dimensions and photo size
+    const PASSPORT_PHOTO_RATIO = 4 / 5;
+    const PRINT_PHOTO_WIDTH_MM = 35;
+    const PRINT_PHOTO_HEIGHT_MM = 45;
+    const DPI = 300;
+    const MM_PER_INCH = 25.4;
+
+    // Get DOM elements
+    const imageInput = document.getElementById('imageInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const cropBtn = document.getElementById('cropBtn');
+    const photoCanvas = document.getElementById('photoCanvas');
+    const ctx = photoCanvas.getContext('2d');
+    const nameInput = document.getElementById('nameInput');
+    const dateInput = document.getElementById('dateInput');
+    const borderSizeInput = document.getElementById('borderSize');
+    const borderValueSpan = document.getElementById('borderValue');
+    const textSizeInput = document.getElementById('textSize');
+    const textValueSpan = document.getElementById('textValue');
+    const textColorInput = document.getElementById('textColor');
+    const applyDetailsBtn = document.getElementById('applyDetailsBtn');
+    const printCount = document.getElementById('printCount');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const downloadPrintableBtn = document.getElementById('downloadPrintableBtn');
+    const messageBox = document.getElementById('messageBox');
+    const messageText = document.getElementById('messageText');
+    const cropBox = document.getElementById('cropBox');
+    const zoomInBtn = document.getElementById('zoomInBtn');
+    const zoomOutBtn = document.getElementById('zoomOutBtn');
+    const customCropToggle = document.getElementById('customCropToggle');
+    const customCropControls = document.getElementById('customCropControls');
+    const cropWidth = document.getElementById('cropWidth');
+    const cropHeight = document.getElementById('cropHeight');
+    const boldToggle = document.getElementById('boldToggle');
+    const italicToggle = document.getElementById('italicToggle');
+    const underlineToggle = document.getElementById('underlineToggle');
+
+    let originalImage = null;
+    let croppedImage = null;
+    let isDragging = false;
+    let isResizing = false;
+    let isCropBoxDragging = false;
+    let resizeHandle = null;
+    let startX, startY;
+    let lastRenderX, lastRenderY;
+    let startCropX, startCropY;
+    
+    let textStyles = {
+        bold: false,
+        italic: false,
+        underline: false
+    };
+    
+    let cropState = {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        isCustom: false,
+    };
+    
+    let renderState = {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        scale: 1,
+    };
+
+    // UI Helper Functions
+    const showMessage = (msg) => {
+        messageText.textContent = msg;
+        messageBox.classList.remove('hidden', 'opacity-0');
+        messageBox.classList.add('opacity-100');
+        setTimeout(() => {
+            messageBox.classList.add('opacity-0');
+            setTimeout(() => messageBox.classList.add('hidden'), 300);
+        }, 3000);
+    };
+
+    const updateCropBoxStyle = () => {
+        cropBox.style.width = `${cropState.width}px`;
+        cropBox.style.height = `${cropState.height}px`;
+        cropBox.style.left = `${cropState.x}px`;
+        cropBox.style.top = `${cropState.y}px`;
+        
+        // Update input fields if in custom mode
+        if (cropState.isCustom) {
+            cropWidth.value = Math.round(cropState.width);
+            cropHeight.value = Math.round(cropState.height);
+        }
+    };
+
+    const drawPhoto = () => {
+        if (!originalImage) return;
+        ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+        
+        // Add margin/padding effect by drawing on a slightly smaller area
+        const margin = 20;
+        const drawWidth = Math.min(renderState.width, photoCanvas.width - margin);
+        const drawHeight = Math.min(renderState.height, photoCanvas.height - margin);
+        const drawX = Math.max(margin/2, renderState.x);
+        const drawY = Math.max(margin/2, renderState.y);
+        
+        ctx.drawImage(originalImage, drawX, drawY, drawWidth, drawHeight);
+    };
+    
+    // Core Logic Functions
+    const setupCropBox = () => {
+        const containerWidth = photoCanvas.parentElement.clientWidth - 40; // Account for margin
+        const containerHeight = photoCanvas.parentElement.clientHeight - 40; // Account for margin
+
+        if (!cropState.isCustom) {
+            let shorterSide = Math.min(containerWidth, containerHeight);
+            cropState.width = shorterSide * 0.6;
+            cropState.height = cropState.width / PASSPORT_PHOTO_RATIO;
+            
+            if (cropState.height > containerHeight * 0.8) {
+                cropState.height = containerHeight * 0.6;
+                cropState.width = cropState.height * PASSPORT_PHOTO_RATIO;
+            }
+        } else {
+            // Use values from input fields or default
+            cropState.width = parseInt(cropWidth.value) || containerWidth * 0.6;
+            cropState.height = parseInt(cropHeight.value) || containerHeight * 0.6;
+        }
+
+        cropState.x = (photoCanvas.parentElement.clientWidth - cropState.width) / 2;
+        cropState.y = (photoCanvas.parentElement.clientHeight - cropState.height) / 2;
+        
+        updateCropBoxStyle();
+        cropBox.classList.remove('hidden');
+    };
+
+    const fitImageToCropBox = () => {
+        if (!originalImage) return;
+
+        const cropBoxRatio = cropState.width / cropState.height;
+        const imageRatio = originalImage.width / originalImage.height;
+
+        let scale;
+        if (imageRatio > cropBoxRatio) {
+            // Image is wider than crop box
+            scale = cropState.height / originalImage.height;
+        } else {
+            // Image is taller than crop box
+            scale = cropState.width / originalImage.width;
+        }
+
+        renderState.width = originalImage.width * scale;
+        renderState.height = originalImage.height * scale;
+        
+        // Center the image in the crop box
+        renderState.x = cropState.x + (cropState.width - renderState.width) / 2;
+        renderState.y = cropState.y + (cropState.height - renderState.height) / 2;
+        renderState.scale = scale;
+
+        drawPhoto();
+    };
+
+    const centerZoom = (zoomFactor) => {
+        const centerX = cropState.x + cropState.width / 2;
+        const centerY = cropState.y + cropState.height / 2;
+
+        const newWidth = renderState.width * zoomFactor;
+        const newHeight = renderState.height * zoomFactor;
+        
+        renderState.x = centerX - (centerX - renderState.x) * zoomFactor;
+        renderState.y = centerY - (centerY - renderState.y) * zoomFactor;
+        renderState.width = newWidth;
+        renderState.height = newHeight;
+        renderState.scale *= zoomFactor;
+
+        drawPhoto();
+    };
+
+    const constrainImageToCropBox = () => {
+        // Ensure image covers the entire crop box
+        if (renderState.width < cropState.width) {
+            const scale = cropState.width / renderState.width;
+            renderState.width *= scale;
+            renderState.height *= scale;
+            renderState.scale *= scale;
+        }
+        if (renderState.height < cropState.height) {
+            const scale = cropState.height / renderState.height;
+            renderState.width *= scale;
+            renderState.height *= scale;
+            renderState.scale *= scale;
+        }
+
+        // Keep image within bounds
+        const minX = cropState.x + cropState.width - renderState.width;
+        const maxX = cropState.x;
+        const minY = cropState.y + cropState.height - renderState.height;
+        const maxY = cropState.y;
+
+        renderState.x = Math.max(minX, Math.min(maxX, renderState.x));
+        renderState.y = Math.max(minY, Math.min(maxY, renderState.y));
+    };
+
+    // Crop box resize functionality
+    const getMousePos = (e) => {
+        const rect = photoCanvas.parentElement.getBoundingClientRect();
+        return {
+            x: e.clientX - rect.left,
+            y: e.clientY - rect.top
+        };
+    };
+
+    // const resizeCropBox = (handle, mouseX, mouseY, startMouseX, startMouseY) => {
+    //     const dx = mouseX - startMouseX;
+    //     const dy = mouseY - startMouseY;
+        
+    //     const containerWidth = photoCanvas.parentElement.clientWidth;
+    //     const containerHeight = photoCanvas.parentElement.clientHeight;
+        
+    //     let newX = cropState.x;
+    //     let newY = cropState.y;
+    //     let newWidth = cropState.width;
+    //     let newHeight = cropState.height;
+
+    //     switch(handle) {
+    //         case 'nw':
+    //             newX += dx;
+    //             newY += dy;
+    //             newWidth -= dx;
+    //             newHeight -= dy;
+    //             break;
+    //         case 'ne':
+    //             newY += dy;
+    //             newWidth += dx;
+    //             newHeight -= dy;
+    //             break;
+    //         case 'sw':
+    //             newX += dx;
+    //             newWidth -= dx;
+    //             newHeight += dy;
+    //             break;
+    //         case 'se':
+    //             newWidth += dx;
+    //             newHeight += dy;
+    //             break;
+    //         case 'n':
+    //             newY += dy;
+    //             newHeight -= dy;
+    //             break;
+    //         case 's':
+    //             newHeight += dy;
+    //             break;
+    //         case 'w':
+    //             newX += dx;
+    //             newWidth -= dx;
+    //             break;
+    //         case 'e':
+    //             newWidth += dx;
+    //             break;
+    //     }
+
+    //     // Maintain aspect ratio for passport photo mode
+    //     if (!cropState.isCustom) {
+    //         if (handle.includes('n') || handle.includes('s') || handle === 'n' || handle === 's') {
+    //             newWidth = newHeight * PASSPORT_PHOTO_RATIO;
+    //             if (handle.includes('w') || handle === 'nw' || handle === 'sw') {
+    //                 newX = cropState.x + cropState.width - newWidth;
+    //             }
+    //         } else {
+    //             newHeight = newWidth / PASSPORT_PHOTO_RATIO;
+    //             if (handle.includes('n') || handle === 'nw' || handle === 'ne') {
+    //                 newY = cropState.y + cropState.height - newHeight;
+    //             }
+    //         }
+    //     }
+
+    //     // Apply constraints
+    //     const minSize = 50;
+    //     if (newWidth >= minSize && newHeight >= minSize && 
+    //         newX >= 0 && newY >= 0 && 
+    //         newX + newWidth <= containerWidth && 
+    //         newY + newHeight <= containerHeight) {
+            
+    //         cropState.x = newX;
+    //         cropState.y = newY;
+    //         cropState.width = newWidth;
+    //         cropState.height = newHeight;
+            
+    //         updateCropBoxStyle();
+    //     }
+    // };
+
+    const resizeCropBox = (handle, mouseX, mouseY, startMouseX, startMouseY) => {
+        const dx = mouseX - startMouseX;
+        const dy = mouseY - startMouseY;
+        
+        const containerWidth = photoCanvas.parentElement.clientWidth;
+        const containerHeight = photoCanvas.parentElement.clientHeight;
+        
+        let newX = cropState.x;
+        let newY = cropState.y;
+        let newWidth = cropState.width;
+        let newHeight = cropState.height;
+
+        // Store original values for constraint checking
+        const originalX = cropState.x;
+        const originalY = cropState.y;
+        const originalWidth = cropState.width;
+        const originalHeight = cropState.height;
+
+        switch(handle) {
+            case 'nw':
+                newX = originalX + dx;
+                newY = originalY + dy;
+                newWidth = originalWidth - dx;
+                newHeight = originalHeight - dy;
+                break;
+            case 'ne':
+                newY = originalY + dy;
+                newWidth = originalWidth + dx;
+                newHeight = originalHeight - dy;
+                break;
+            case 'sw':
+                newX = originalX + dx;
+                newWidth = originalWidth - dx;
+                newHeight = originalHeight + dy;
+                break;
+            case 'se':
+                newWidth = originalWidth + dx;
+                newHeight = originalHeight + dy;
+                break;
+            case 'n':
+                newY = originalY + dy;
+                newHeight = originalHeight - dy;
+                break;
+            case 's':
+                newHeight = originalHeight + dy;
+                break;
+            case 'w':
+                newX = originalX + dx;
+                newWidth = originalWidth - dx;
+                break;
+            case 'e':
+                newWidth = originalWidth + dx;
+                break;
+        }
+
+        // Only apply aspect ratio constraint for passport photo mode
+        if (!cropState.isCustom) {
+            // Determine which dimension to base the aspect ratio on
+            const widthChanged = ['e', 'w', 'ne', 'nw', 'se', 'sw'].includes(handle);
+            const heightChanged = ['n', 's', 'ne', 'nw', 'se', 'sw'].includes(handle);
+            
+            if (widthChanged && !heightChanged) {
+                newHeight = newWidth / PASSPORT_PHOTO_RATIO;
+                if (handle.includes('n')) {
+                    newY = originalY + originalHeight - newHeight;
+                }
+            } else {
+                newWidth = newHeight * PASSPORT_PHOTO_RATIO;
+                if (handle.includes('w')) {
+                    newX = originalX + originalWidth - newWidth;
+                }
+            }
+        }
+
+        // Apply constraints with better bounds checking
+        const minSize = 50;
+        const maxWidth = containerWidth;
+        const maxHeight = containerHeight;
+        
+        // Ensure minimum size
+        if (newWidth < minSize) {
+            if (handle.includes('w')) {
+                newX = originalX + originalWidth - minSize;
+            }
+            newWidth = minSize;
+        }
+        
+        if (newHeight < minSize) {
+            if (handle.includes('n')) {
+                newY = originalY + originalHeight - minSize;
+            }
+            newHeight = minSize;
+        }
+        
+        // Ensure crop box stays within container
+        if (newX < 0) {
+            newWidth += newX;
+            newX = 0;
+        }
+        if (newY < 0) {
+            newHeight += newY;
+            newY = 0;
+        }
+        if (newX + newWidth > maxWidth) {
+            newWidth = maxWidth - newX;
+        }
+        if (newY + newHeight > maxHeight) {
+            newHeight = maxHeight - newY;
+        }
+        
+        // Final validation before applying changes
+        if (newWidth >= minSize && newHeight >= minSize && 
+            newX >= 0 && newY >= 0 && 
+            newX + newWidth <= containerWidth && 
+            newY + newHeight <= containerHeight) {
+            
+            cropState.x = newX;
+            cropState.y = newY;
+            cropState.width = newWidth;
+            cropState.height = newHeight;
+            
+            updateCropBoxStyle();
+        }
+    };
+    const applyDetailsToImage = (image, isDownloadable = false) => {
+        const detailsCanvas = document.createElement('canvas');
+        let finalWidth, finalHeight;
+        
+        if (isDownloadable) {
+            finalWidth = image.width;
+            finalHeight = image.height;
+        } else {
+            finalWidth = PRINT_PHOTO_WIDTH_MM * (DPI / MM_PER_INCH);
+            finalHeight = PRINT_PHOTO_HEIGHT_MM * (DPI / MM_PER_INCH);
+        }
+
+        detailsCanvas.width = finalWidth;
+        detailsCanvas.height = finalHeight;
+        const detailsCtx = detailsCanvas.getContext('2d');
+        
+        // Fill with white background
+        detailsCtx.fillStyle = 'white';
+        detailsCtx.fillRect(0, 0, detailsCanvas.width, detailsCanvas.height);
+
+        // Draw the image
+        detailsCtx.drawImage(image, 0, 0, detailsCanvas.width, detailsCanvas.height);
+
+        const name = nameInput.value.trim();
+        const date = dateInput.value.trim();
+        const textSize = parseInt(textSizeInput.value);
+        const textColor = textColorInput.value;
+        
+        // Build font string with styles
+        let fontStyle = '';
+        if (textStyles.italic) fontStyle += 'italic ';
+        if (textStyles.bold) fontStyle += 'bold ';
+        const font = `${fontStyle}${textSize}px Inter`;
+
+        if (name || date) {
+            detailsCtx.font = font;
+            detailsCtx.textAlign = 'center';
+            const textX = detailsCanvas.width / 2;
+            const lineHeight = textSize * 1.5;
+            let textY = detailsCanvas.height - (textSize * 0.8);
+            
+            const textHeight = (name && date) ? lineHeight * 2 : lineHeight;
+            
+            // Create clean background for text (no dots/artifacts)
+            detailsCtx.fillStyle = 'white';
+            detailsCtx.fillRect(0, detailsCanvas.height - textHeight - 10, detailsCanvas.width, textHeight + 15);
+            
+            // Set text color and draw text
+            detailsCtx.fillStyle = textColor;
+            detailsCtx.textBaseline = 'bottom';
+            
+            if (date) {
+                if (textStyles.underline) {
+                    detailsCtx.fillText(date, textX, textY);
+                    const metrics = detailsCtx.measureText(date);
+                    const underlineY = textY + 2;
+                    detailsCtx.beginPath();
+                    detailsCtx.moveTo(textX - metrics.width/2, underlineY);
+                    detailsCtx.lineTo(textX + metrics.width/2, underlineY);
+                    detailsCtx.strokeStyle = textColor;
+                    detailsCtx.lineWidth = Math.max(1, textSize / 20);
+                    detailsCtx.stroke();
+                } else {
+                    detailsCtx.fillText(date, textX, textY);
+                }
+                textY -= lineHeight;
+            }
+            if (name) {
+                if (textStyles.underline) {
+                    detailsCtx.fillText(name, textX, textY);
+                    const metrics = detailsCtx.measureText(name);
+                    const underlineY = textY + 2;
+                    detailsCtx.beginPath();
+                    detailsCtx.moveTo(textX - metrics.width/2, underlineY);
+                    detailsCtx.lineTo(textX + metrics.width/2, underlineY);
+                    detailsCtx.strokeStyle = textColor;
+                    detailsCtx.lineWidth = Math.max(1, textSize / 20);
+                    detailsCtx.stroke();
+                } else {
+                    detailsCtx.fillText(name, textX, textY);
+                }
+            }
+        }
+        
+        const borderSize = parseInt(borderSizeInput.value);
+        if (borderSize > 0) {
+            detailsCtx.strokeStyle = 'black';
+            detailsCtx.lineWidth = borderSize;
+            detailsCtx.strokeRect(borderSize/2, borderSize/2, detailsCanvas.width - borderSize, detailsCanvas.height - borderSize);
+        }
+        return detailsCanvas.toDataURL('image/png', 1.0);
+    };
+
+    const createAndDownloadPrintableSheet = () => {
+        if (!croppedImage) {
+            showMessage('Please crop the photo first to generate a printable sheet.');
+            return;
+        }
+
+        const count = parseInt(printCount.value);
+        const printWidthPx = PRINT_PHOTO_WIDTH_MM * (DPI / MM_PER_INCH);
+        const printHeightPx = PRINT_PHOTO_HEIGHT_MM * (DPI / MM_PER_INCH);
+
+        const printCanvas = document.createElement('canvas');
+        const printCtx = printCanvas.getContext('2d');
+        
+        printCanvas.width = (210 / MM_PER_INCH) * DPI;
+        printCanvas.height = (297 / MM_PER_INCH) * DPI;
+        printCtx.fillStyle = 'white';
+        printCtx.fillRect(0, 0, printCanvas.width, printCanvas.height);
+        
+        const preparedImage = new Image();
+        preparedImage.onload = () => {
+            const margin = 100;
+            const photosPerRow = Math.floor((printCanvas.width - 2 * margin) / printWidthPx);
+            const photoSpacing = 50;
+            const totalPhotoWidth = photosPerRow * (printWidthPx + photoSpacing) - photoSpacing;
+            const startX = (printCanvas.width - totalPhotoWidth) / 2;
+            const startY = margin;
+            
+            for (let i = 0; i < count; i++) {
+                const row = Math.floor(i / photosPerRow);
+                const col = i % photosPerRow;
+                const x = startX + col * (printWidthPx + photoSpacing);
+                const y = startY + row * (printHeightPx + photoSpacing);
+                
+                printCtx.drawImage(preparedImage, x, y, printWidthPx, printHeightPx);
+            }
+
+            const link = document.createElement('a');
+            link.href = printCanvas.toDataURL('image/png');
+            link.download = 'passport_photo_sheet.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            showMessage('Download started. Check your downloads folder!');
+        };
+        preparedImage.src = croppedImage.src; //applyDetailsToImage(croppedImage);
+    };
+
+    const downloadCurrentPhoto = () => {
+        if (!originalImage) {
+            showMessage('Please upload a photo first.');
+            return;
+        }
+        
+        const link = document.createElement('a');
+        link.href = photoCanvas.toDataURL('image/png');
+        link.download = 'edited_photo.png';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showMessage('Photo downloaded!');
+    };
+
+    // Event Listeners
+    uploadBtn.addEventListener('click', () => imageInput.click());
+
+    imageInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    originalImage = img;
+                    croppedImage = img;
+                    photoCanvas.width = photoCanvas.parentElement.clientWidth;
+                    photoCanvas.height = photoCanvas.parentElement.clientHeight;
+                    
+                    setupCropBox();
+                    fitImageToCropBox();
+                    showMessage('Image loaded. Drag the image to position it, or resize the crop box in custom mode.');
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    customCropToggle.addEventListener('change', (e) => {
+        cropState.isCustom = e.target.checked;
+        if (e.target.checked) {
+            customCropControls.classList.remove('hidden');
+            cropWidth.value = Math.round(cropState.width);
+            cropHeight.value = Math.round(cropState.height);
+        } else {
+            customCropControls.classList.add('hidden');
+        }
+        
+        if (originalImage) {
+            setupCropBox();
+            fitImageToCropBox();
+        }
+    });
+
+    // Custom crop size input listeners
+    cropWidth.addEventListener('input', () => {
+        if (cropState.isCustom && originalImage) {
+            const newWidth = parseInt(cropWidth.value) || 100;
+            const containerWidth = photoCanvas.parentElement.clientWidth;
+            if (newWidth <= containerWidth && newWidth >= 50) {
+                cropState.width = newWidth;
+                cropState.x = Math.min(cropState.x, containerWidth - cropState.width);
+                updateCropBoxStyle();
+            }
+        }
+    });
+
+    cropHeight.addEventListener('input', () => {
+        if (cropState.isCustom && originalImage) {
+            const newHeight = parseInt(cropHeight.value) || 100;
+            const containerHeight = photoCanvas.parentElement.clientHeight;
+            if (newHeight <= containerHeight && newHeight >= 50) {
+                cropState.height = newHeight;
+                cropState.y = Math.min(cropState.y, containerHeight - cropState.height);
+                updateCropBoxStyle();
+            }
+        }
+    });
+
+    borderSizeInput.addEventListener('input', () => borderValueSpan.textContent = borderSizeInput.value);
+    textSizeInput.addEventListener('input', () => textValueSpan.textContent = textSizeInput.value);
+    
+    // Mouse events for dragging and resizing
+    document.addEventListener('mousedown', (e) => {
+        if (!originalImage) return;
+        
+        const handle = e.target.getAttribute('data-handle');
+        if (handle && cropState.isCustom) {
+            // Resizing crop box
+            isResizing = true;
+            resizeHandle = handle;
+            const mousePos = getMousePos(e);
+            startX = mousePos.x;
+            startY = mousePos.y;
+            e.preventDefault();
+            e.stopPropagation();
+        } else if (e.target === cropBox) {
+            // Moving crop box
+            isCropBoxDragging = true;
+            const mousePos = getMousePos(e);
+            startCropX = cropState.x;
+            startCropY = cropState.y;
+            startX = mousePos.x;
+            startY = mousePos.y;
+            e.preventDefault();
+            e.stopPropagation();
+        } else if (e.target === photoCanvas) {
+            // Moving image
+            isDragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+            lastRenderX = renderState.x;
+            lastRenderY = renderState.y;
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener('mousemove', (e) => {
+        if (!originalImage) return;
+        
+        if (isResizing && resizeHandle) {
+            const mousePos = getMousePos(e);
+            resizeCropBox(resizeHandle, mousePos.x, mousePos.y, startX, startY);
+            e.preventDefault();
+        } else if (isCropBoxDragging) {
+            const mousePos = getMousePos(e);
+            const dx = mousePos.x - startX;
+            const dy = mousePos.y - startY;
+            
+            const containerWidth = photoCanvas.parentElement.clientWidth;
+            const containerHeight = photoCanvas.parentElement.clientHeight;
+            
+            const newX = startCropX + dx;
+            const newY = startCropY + dy;
+            
+            cropState.x = Math.max(0, Math.min(containerWidth - cropState.width, newX));
+            cropState.y = Math.max(0, Math.min(containerHeight - cropState.height, newY));
+            
+            updateCropBoxStyle();
+            e.preventDefault();
+        } else if (isDragging) {
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+
+            renderState.x = lastRenderX + dx;
+            renderState.y = lastRenderY + dy;
+
+            constrainImageToCropBox();
+            drawPhoto();
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener('mouseup', () => {
+        isDragging = false;
+        isResizing = false;
+        isCropBoxDragging = false;
+        resizeHandle = null;
+    });
+
+    // Touch events for mobile support
+    document.addEventListener('touchstart', (e) => {
+        if (!originalImage) return;
+        
+        const touch = e.touches[0];
+        const handle = e.target.getAttribute('data-handle');
+        
+        if (handle && cropState.isCustom) {
+            isResizing = true;
+            resizeHandle = handle;
+            const rect = photoCanvas.parentElement.getBoundingClientRect();
+            startX = touch.clientX - rect.left;
+            startY = touch.clientY - rect.top;
+            e.preventDefault();
+        } else if (e.target === cropBox) {
+            isDragging = true;
+            const rect = photoCanvas.parentElement.getBoundingClientRect();
+            const mouseX = touch.clientX - rect.left;
+            const mouseY = touch.clientY - rect.top;
+            startX = mouseX - cropState.x;
+            startY = mouseY - cropState.y;
+            e.preventDefault();
+        } else if (e.target === photoCanvas) {
+            isDragging = true;
+            startX = touch.clientX;
+            startY = touch.clientY;
+            lastRenderX = renderState.x;
+            lastRenderY = renderState.y;
+            e.preventDefault();
+        }
+    });
+
+    document.addEventListener('touchmove', (e) => {
+        if (!originalImage) return;
+        
+        const touch = e.touches[0];
+        
+        if (isResizing && resizeHandle) {
+            const rect = photoCanvas.parentElement.getBoundingClientRect();
+            const mouseX = touch.clientX - rect.left;
+            const mouseY = touch.clientY - rect.top;
+            resizeCropBox(resizeHandle, mouseX, mouseY, startX, startY);
+        } else if (isDragging) {
+            if (e.target === cropBox || cropBox.contains(e.target)) {
+                const rect = photoCanvas.parentElement.getBoundingClientRect();
+                const mouseX = touch.clientX - rect.left;
+                const mouseY = touch.clientY - rect.top;
+                const newX = mouseX - startX;
+                const newY = mouseY - startY;
+                
+                const containerWidth = photoCanvas.parentElement.clientWidth;
+                const containerHeight = photoCanvas.parentElement.clientHeight;
+                
+                cropState.x = Math.max(0, Math.min(containerWidth - cropState.width, newX));
+                cropState.y = Math.max(0, Math.min(containerHeight - cropState.height, newY));
+                
+                updateCropBoxStyle();
+            } else {
+                const dx = touch.clientX - startX;
+                const dy = touch.clientY - startY;
+
+                renderState.x = lastRenderX + dx;
+                renderState.y = lastRenderY + dy;
+
+                constrainImageToCropBox();
+                drawPhoto();
+            }
+        }
+        e.preventDefault();
+    });
+
+    document.addEventListener('touchend', () => {
+        isDragging = false;
+        isResizing = false;
+        resizeHandle = null;
+    });
+
+    zoomInBtn.addEventListener('click', () => {
+        if (!originalImage) return;
+        centerZoom(1.2);
+        constrainImageToCropBox();
+        drawPhoto();
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+        if (!originalImage) return;
+        centerZoom(0.8);
+        constrainImageToCropBox();
+        drawPhoto();
+    });
+    
+    cropBtn.addEventListener('click', () => {
+        if (!originalImage) {
+            showMessage('Please upload an image first.');
+            return;
+        }
+        
+        const croppedCanvas = document.createElement('canvas');
+        
+        // Calculate the source area from the original image
+        const scaleX = originalImage.width / renderState.width;
+        const scaleY = originalImage.height / renderState.height;
+        
+        const sourceX = Math.max(0, (cropState.x - renderState.x) * scaleX);
+        const sourceY = Math.max(0, (cropState.y - renderState.y) * scaleY);
+        const sourceWidth = Math.min(originalImage.width - sourceX, cropState.width * scaleX);
+        const sourceHeight = Math.min(originalImage.height - sourceY, cropState.height * scaleY);
+
+        croppedCanvas.width = cropState.width;
+        croppedCanvas.height = cropState.height;
+        const croppedCtx = croppedCanvas.getContext('2d');
+        
+        // Fill with white background to prevent transparency issues
+        croppedCtx.fillStyle = 'white';
+        croppedCtx.fillRect(0, 0, croppedCanvas.width, croppedCanvas.height);
+
+        croppedCtx.drawImage(
+            originalImage,
+            sourceX,
+            sourceY,
+            sourceWidth,
+            sourceHeight,
+            0,
+            0,
+            cropState.width,
+            cropState.height
+        );
+
+        croppedImage = new Image();
+        croppedImage.onload = () => {
+            // Properly resize canvas to match cropped image
+            photoCanvas.width = croppedImage.width;
+            photoCanvas.height = croppedImage.height;
+            
+            ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+            ctx.drawImage(croppedImage, 0, 0);
+            
+            // Reset render state to prevent shifting
+            renderState.x = 0;
+            renderState.y = 0;
+            renderState.width = croppedImage.width;
+            renderState.height = croppedImage.height;
+            renderState.scale = 1;
+            
+            cropBox.classList.add('hidden');
+            showMessage('Image cropped successfully!');
+        };
+        croppedImage.src = croppedCanvas.toDataURL();
+    });
+
+    applyDetailsBtn.addEventListener('click', () => {
+        if (!croppedImage) {
+            showMessage('Please upload and crop a photo first.');
+            return;
+        }
+        const updatedImage = new Image();
+        updatedImage.onload = () => {
+            ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+            ctx.drawImage(updatedImage, 0, 0);
+            croppedImage = updatedImage;
+        };
+        updatedImage.src = applyDetailsToImage(croppedImage, true);
+        showMessage('Details applied!');
+    });
+
+    downloadBtn.addEventListener('click', () => {
+        downloadCurrentPhoto();
+    });
+    
+    downloadPrintableBtn.addEventListener('click', () => {
+        createAndDownloadPrintableSheet();
+    });
+
+    // Handle initial canvas setup and window resizing for responsiveness
+    const initCanvas = () => {
+        if (originalImage) {
+            photoCanvas.width = photoCanvas.parentElement.clientWidth;
+            photoCanvas.height = photoCanvas.parentElement.clientHeight;
+            setupCropBox();
+            fitImageToCropBox();
+        }
+    };
+    
+    // Text style toggle event listeners
+    boldToggle.addEventListener('click', () => {
+        textStyles.bold = !textStyles.bold;
+        boldToggle.classList.toggle('bg-blue-100', textStyles.bold);
+        boldToggle.classList.toggle('border-blue-400', textStyles.bold);
+        boldToggle.classList.toggle('text-blue-700', textStyles.bold);
+    });
+
+    italicToggle.addEventListener('click', () => {
+        textStyles.italic = !textStyles.italic;
+        italicToggle.classList.toggle('bg-blue-100', textStyles.italic);
+        italicToggle.classList.toggle('border-blue-400', textStyles.italic);
+        italicToggle.classList.toggle('text-blue-700', textStyles.italic);
+    });
+
+    underlineToggle.addEventListener('click', () => {
+        textStyles.underline = !textStyles.underline;
+        underlineToggle.classList.toggle('bg-blue-100', textStyles.underline);
+        underlineToggle.classList.toggle('border-blue-400', textStyles.underline);
+        underlineToggle.classList.toggle('text-blue-700', textStyles.underline);
+    });
+
+    window.addEventListener('load', initCanvas);
+    window.addEventListener('resize', initCanvas);
+
+</script>
+
+</body>
+</html>

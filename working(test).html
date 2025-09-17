@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Passport Photo Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background-color: #f3f4f6;
+        }
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            border: 2px solid #e5e7eb;
+            background-color: #ffffff;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            overflow: hidden;
+            aspect-ratio: 4 / 5;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: grab;
+            touch-action: none;
+        }
+        canvas:active {
+            cursor: grabbing;
+        }
+        .crop-box {
+            position: absolute;
+            border: 2px dashed #ffffff;
+            box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.5);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- Main Application Container -->
+    <div class="max-w-6xl w-full bg-white rounded-2xl shadow-xl overflow-hidden p-6 md:p-10 mb-8">
+        <h1 class="text-3xl md:text-4xl font-bold text-center text-gray-800 mb-2">Passport Photo Editor</h1>
+        <p class="text-center text-gray-500 mb-8">Crop, add a border, write your name and date, and create a printable sheet.</p>
+
+        <!-- Main Workspace and Controls -->
+        <div class="flex flex-col lg:flex-row gap-8">
+            <!-- Canvas Area -->
+            <div class="flex-1 flex flex-col items-center gap-4">
+                <div class="canvas-container">
+                    <canvas id="photoCanvas" class="rounded-xl"></canvas>
+                    <div id="cropBox" class="crop-box hidden"></div>
+                </div>
+            </div>
+
+            <!-- Controls Panel -->
+            <div class="lg:w-96 p-6 bg-gray-50 rounded-xl flex flex-col gap-6 shadow-inner">
+                <!-- Upload & Crop -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">1. Upload & Crop</h2>
+                    <p class="text-sm text-gray-500 mb-4">Click "Upload Photo" to begin. Drag the image to position it in the crop box.</p>
+                    <input type="file" id="imageInput" class="hidden" accept="image/*">
+                    <button id="uploadBtn" class="w-full bg-indigo-600 text-white font-medium py-3 px-6 rounded-lg hover:bg-indigo-700 transition-colors shadow-md">
+                        Upload Photo
+                    </button>
+                    <div class="flex items-center gap-2 mt-3">
+                        <button id="zoomOutBtn" class="flex-1 bg-gray-300 text-gray-800 font-medium py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors shadow-md">
+                            Zoom Out
+                        </button>
+                        <button id="zoomInBtn" class="flex-1 bg-gray-300 text-gray-800 font-medium py-3 px-6 rounded-lg hover:bg-gray-400 transition-colors shadow-md">
+                            Zoom In
+                        </button>
+                    </div>
+                    <div class="flex items-center gap-2 mt-3">
+                        <input type="checkbox" id="customCropToggle" class="rounded text-indigo-600 focus:ring-indigo-500">
+                        <label for="customCropToggle" class="text-sm text-gray-700 select-none">Custom Aspect Ratio</label>
+                    </div>
+                    <button id="cropBtn" class="w-full mt-3 bg-green-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-green-600 transition-colors shadow-md">
+                        Apply Crop
+                    </button>
+                </div>
+
+                <!-- Text & Border -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">2. Add Details</h2>
+                    <div class="flex flex-col gap-4">
+                        <input type="text" id="nameInput" placeholder="Enter Name" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <input type="text" id="dateInput" placeholder="Enter Date (DD/MM/YYYY)" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        
+                        <div class="flex items-center gap-2">
+                             <label for="borderSize" class="text-gray-600 select-none">Border Size (px):</label>
+                            <input type="range" id="borderSize" min="0" max="10" value="0" class="w-full">
+                            <span id="borderValue" class="text-sm text-gray-500">0</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="textSize" class="text-gray-600 select-none">Text Size (px):</label>
+                            <input type="range" id="textSize" min="10" max="40" value="20" class="w-full">
+                            <span id="textValue" class="text-sm text-gray-500">20</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <label for="textColor" class="text-gray-600 select-none">Text Color:</label>
+                            <input type="color" id="textColor" value="#000000" class="h-8 w-8 rounded-lg border border-gray-300">
+                        </div>
+                    </div>
+                    <button id="applyDetailsBtn" class="w-full mt-4 bg-gray-800 text-white font-medium py-3 px-6 rounded-lg hover:bg-gray-900 transition-colors shadow-md">
+                        Apply Name, Date & Border
+                    </button>
+                </div>
+
+                <!-- Print & Download -->
+                <div>
+                    <h2 class="text-xl font-semibold text-gray-700 mb-2">3. Print & Download</h2>
+                    <div class="flex flex-col md:flex-row gap-4 mb-4">
+                        <div class="flex-1">
+                            <label for="printCount" class="block text-sm font-medium text-gray-700 mb-1">Number of Photos</label>
+                            <select id="printCount" class="w-full p-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                                <option value="1">1 Photo</option>
+                                <option value="2">2 Photos</option>
+                                <option value="4">4 Photos</option>
+                                <option value="6">6 Photos</option>
+                                <option value="8">8 Photos</option>
+                                <option value="10">10 Photos</option>
+                                <option value="12">12 Photos</option>
+                            </select>
+                        </div>
+                    </div>
+                    <button id="downloadBtn" class="w-full bg-sky-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-sky-600 transition-colors shadow-md">
+                        Download Photo with Edits
+                    </button>
+                    <button id="downloadPrintableBtn" class="w-full mt-2 bg-purple-500 text-white font-medium py-3 px-6 rounded-lg hover:bg-purple-600 transition-colors shadow-md">
+                        Generate & Download Printable Sheet
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Message Box -->
+    <div id="messageBox" class="fixed bottom-4 right-4 bg-gray-800 text-white p-4 rounded-lg shadow-xl hidden transition-all duration-300">
+        <p id="messageText"></p>
+    </div>
+
+<script>
+    // Constants for canvas dimensions and photo size
+    const PASSPORT_PHOTO_RATIO = 4 / 5;
+    const PRINT_PHOTO_WIDTH_MM = 35;
+    const PRINT_PHOTO_HEIGHT_MM = 45;
+    const DPI = 300;
+    const MM_PER_INCH = 25.4;
+
+    // Get DOM elements
+    const imageInput = document.getElementById('imageInput');
+    const uploadBtn = document.getElementById('uploadBtn');
+    const cropBtn = document.getElementById('cropBtn');
+    const photoCanvas = document.getElementById('photoCanvas');
+    const ctx = photoCanvas.getContext('2d');
+    const nameInput = document.getElementById('nameInput');
+    const dateInput = document.getElementById('dateInput');
+    const borderSizeInput = document.getElementById('borderSize');
+    const borderValueSpan = document.getElementById('borderValue');
+    const textSizeInput = document.getElementById('textSize');
+    const textValueSpan = document.getElementById('textValue');
+    const textColorInput = document.getElementById('textColor');
+    const applyDetailsBtn = document.getElementById('applyDetailsBtn');
+    const printCount = document.getElementById('printCount');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const downloadPrintableBtn = document.getElementById('downloadPrintableBtn');
+    const messageBox = document.getElementById('messageBox');
+    const messageText = document.getElementById('messageText');
+    const cropBox = document.getElementById('cropBox');
+    const zoomInBtn = document.getElementById('zoomInBtn');
+    const zoomOutBtn = document.getElementById('zoomOutBtn');
+    const customCropToggle = document.getElementById('customCropToggle');
+
+    let originalImage = null;
+    let croppedImage = null;
+    let isDragging = false;
+    let startX, startY;
+    let lastRenderX, lastRenderY;
+    
+    let cropState = {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        isCustom: false,
+    };
+    
+    let renderState = {
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        scale: 1,
+    };
+
+    // UI Helper Functions
+    const showMessage = (msg) => {
+        messageText.textContent = msg;
+        messageBox.classList.remove('hidden', 'opacity-0');
+        messageBox.classList.add('opacity-100');
+        setTimeout(() => {
+            messageBox.classList.add('opacity-0');
+            setTimeout(() => messageBox.classList.add('hidden'), 300);
+        }, 3000);
+    };
+
+    const updateCropBoxStyle = () => {
+        cropBox.style.width = `${cropState.width}px`;
+        cropBox.style.height = `${cropState.height}px`;
+        cropBox.style.left = `${cropState.x}px`;
+        cropBox.style.top = `${cropState.y}px`;
+    };
+
+    const drawPhoto = () => {
+        if (!originalImage) return;
+        ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+        ctx.drawImage(originalImage, renderState.x, renderState.y, renderState.width, renderState.height);
+    };
+    
+    // Core Logic Functions
+    const setupCropBox = () => {
+        const containerWidth = photoCanvas.parentElement.clientWidth;
+        const containerHeight = photoCanvas.parentElement.clientHeight;
+
+        if (!cropState.isCustom) {
+            let shorterSide = Math.min(containerWidth, containerHeight);
+            cropState.width = shorterSide * 0.8;
+            cropState.height = cropState.width / PASSPORT_PHOTO_RATIO;
+            
+            if (cropState.height > containerHeight) {
+                cropState.height = containerHeight * 0.8;
+                cropState.width = cropState.height * PASSPORT_PHOTO_RATIO;
+            }
+        } else {
+            // Free-form crop, let the user define the size
+            cropState.width = containerWidth * 0.8;
+            cropState.height = containerHeight * 0.8;
+        }
+
+        cropState.x = (containerWidth - cropState.width) / 2;
+        cropState.y = (containerHeight - cropState.height) / 2;
+        
+        updateCropBoxStyle();
+        cropBox.classList.remove('hidden');
+    };
+
+    const fitImageToCropBox = () => {
+        if (!originalImage) return;
+
+        const cropBoxRatio = cropState.width / cropState.height;
+        const imageRatio = originalImage.width / originalImage.height;
+
+        let scale;
+        if (imageRatio > cropBoxRatio) {
+            scale = cropState.height / originalImage.height;
+        } else {
+            scale = cropState.width / originalImage.width;
+        }
+
+        renderState.width = originalImage.width * scale;
+        renderState.height = originalImage.height * scale;
+        renderState.x = cropState.x + (cropState.width - renderState.width) / 2;
+        renderState.y = cropState.y + (cropState.height - renderState.height) / 2;
+
+        drawPhoto();
+    };
+
+    const centerZoom = (scale) => {
+        const mouseX = cropState.x + cropState.width / 2;
+        const mouseY = cropState.y + cropState.height / 2;
+
+        const newWidth = renderState.width * scale;
+        const newHeight = renderState.height * scale;
+        
+        const newX = mouseX - (mouseX - renderState.x) * scale;
+        const newY = mouseY - (mouseY - renderState.y) * scale;
+
+        renderState.x = newX;
+        renderState.y = newY;
+        renderState.width = newWidth;
+        renderState.height = newHeight;
+
+        drawPhoto();
+    };
+
+    const applyDetailsToImage = (image, isDownloadable = false) => {
+        const detailsCanvas = document.createElement('canvas');
+        let finalWidth, finalHeight;
+        
+        // For downloadable photo, match the aspect ratio of the cropped image
+        if (isDownloadable) {
+            finalWidth = image.width;
+            finalHeight = image.height;
+        } else {
+            // For printable sheet, resize to standard passport size
+            finalWidth = PRINT_PHOTO_WIDTH_MM * (DPI / MM_PER_INCH);
+            finalHeight = PRINT_PHOTO_HEIGHT_MM * (DPI / MM_PER_INCH);
+        }
+
+        detailsCanvas.width = finalWidth;
+        detailsCanvas.height = finalHeight;
+        const detailsCtx = detailsCanvas.getContext('2d');
+        detailsCtx.fillStyle = 'white';
+        detailsCtx.fillRect(0, 0, detailsCanvas.width, detailsCanvas.height);
+
+        detailsCtx.drawImage(image, 0, 0, detailsCanvas.width, detailsCanvas.height);
+
+        const name = nameInput.value.trim();
+        const date = dateInput.value.trim();
+        const textSize = parseInt(textSizeInput.value);
+        const textColor = textColorInput.value;
+        const font = `${textSize}px Inter`;
+
+        if (name || date) {
+            detailsCtx.font = font;
+            detailsCtx.textAlign = 'center';
+            const textX = detailsCanvas.width / 2;
+            const lineHeight = textSize * 1.5;
+            let textY = detailsCanvas.height - (textSize * 0.8);
+            
+            const textHeight = (name && date) ? lineHeight * 2 : lineHeight;
+            detailsCtx.fillStyle = 'white';
+            detailsCtx.fillRect(0, detailsCanvas.height - textHeight - 10, detailsCanvas.width, textHeight + 10);
+            
+            detailsCtx.fillStyle = textColor;
+            if (date) {
+                detailsCtx.fillText(date, textX, textY);
+                textY -= lineHeight;
+            }
+            if (name) {
+                detailsCtx.fillText(name, textX, textY);
+            }
+        }
+        
+        const borderSize = parseInt(borderSizeInput.value);
+        if (borderSize > 0) {
+            detailsCtx.strokeStyle = 'black';
+            detailsCtx.lineWidth = borderSize;
+            detailsCtx.strokeRect(0, 0, detailsCanvas.width, detailsCanvas.height);
+        }
+        return detailsCanvas.toDataURL();
+    };
+
+    const createAndDownloadPrintableSheet = () => {
+        if (!croppedImage) {
+            showMessage('Please crop the photo first to generate a printable sheet.');
+            return;
+        }
+
+        const count = parseInt(printCount.value);
+        const printWidthPx = PRINT_PHOTO_WIDTH_MM * (DPI / MM_PER_INCH);
+        const printHeightPx = PRINT_PHOTO_HEIGHT_MM * (DPI / MM_PER_INCH);
+
+        const printCanvas = document.createElement('canvas');
+        const printCtx = printCanvas.getContext('2d');
+        
+        printCanvas.width = (210 / MM_PER_INCH) * DPI;
+        printCanvas.height = (297 / MM_PER_INCH) * DPI;
+        printCtx.fillStyle = 'white';
+        printCtx.fillRect(0, 0, printCanvas.width, printCanvas.height);
+        
+        const preparedImage = new Image();
+        preparedImage.onload = () => {
+            const margin = 20;
+            const photosPerRow = Math.floor((printCanvas.width - 2 * margin) / printWidthPx);
+            const photoSpacing = 10;
+            const totalPhotoWidth = photosPerRow * (printWidthPx + photoSpacing) - photoSpacing;
+            const startX = (printCanvas.width - totalPhotoWidth) / 2;
+            const startY = margin;
+            
+            for (let i = 0; i < count; i++) {
+                const row = Math.floor(i / photosPerRow);
+                const col = i % photosPerRow;
+                const x = startX + col * (printWidthPx + photoSpacing);
+                const y = startY + row * (printHeightPx + photoSpacing);
+                
+                printCtx.drawImage(preparedImage, x, y, printWidthPx, printHeightPx);
+            }
+
+            const link = document.createElement('a');
+            link.href = printCanvas.toDataURL('image/png');
+            link.download = 'passport_photo_sheet.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            showMessage('Download started. Check your downloads folder!');
+        };
+        preparedImage.src = applyDetailsToImage(croppedImage);
+    };
+
+    const downloadCurrentPhoto = () => {
+        if (!originalImage) {
+            showMessage('Please upload a photo first.');
+            return;
+        }
+        
+        const link = document.createElement('a');
+        link.href = photoCanvas.toDataURL('image/png');
+        link.download = 'edited_photo.png';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showMessage('Photo downloaded!');
+    };
+
+
+    // Event Listeners
+    uploadBtn.addEventListener('click', () => imageInput.click());
+
+    imageInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                const img = new Image();
+                img.onload = () => {
+                    originalImage = img;
+                    croppedImage = img; // Allows direct editing
+                    photoCanvas.width = photoCanvas.parentElement.clientWidth;
+                    photoCanvas.height = photoCanvas.parentElement.clientHeight;
+                    
+                    fitImageToCropBox();
+                    setupCropBox();
+                    showMessage('Image loaded. Drag the image to position it.');
+                };
+                img.src = event.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+    });
+
+    customCropToggle.addEventListener('change', (e) => {
+        cropState.isCustom = e.target.checked;
+        if(originalImage) {
+            setupCropBox();
+            fitImageToCropBox();
+        }
+    });
+
+    borderSizeInput.addEventListener('input', () => borderValueSpan.textContent = borderSizeInput.value);
+    textSizeInput.addEventListener('input', () => textValueSpan.textContent = textSizeInput.value);
+    
+    // Pan functionality
+    photoCanvas.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        isDragging = true;
+        startX = e.clientX;
+        startY = e.clientY;
+        lastRenderX = renderState.x;
+        lastRenderY = renderState.y;
+    });
+
+    photoCanvas.addEventListener('mousemove', (e) => {
+        if (!isDragging) return;
+        const dx = e.clientX - startX;
+        const dy = e.clientY - startY;
+
+        let newX = lastRenderX + dx;
+        let newY = lastRenderY + dy;
+
+        const maxX = cropState.x + cropState.width;
+        const minX = cropState.x + cropState.width - renderState.width;
+        const maxY = cropState.y + cropState.height;
+        const minY = cropState.y + cropState.height - renderState.height;
+
+        if (renderState.width > cropState.width) {
+             renderState.x = Math.min(maxX - cropState.width, Math.max(minX, newX));
+        } else {
+             renderState.x = Math.max(minX, Math.min(maxX - renderState.width, newX));
+        }
+        if (renderState.height > cropState.height) {
+            renderState.y = Math.min(maxY - cropState.height, Math.max(minY, newY));
+        } else {
+            renderState.y = Math.max(minY, Math.min(maxY - renderState.height, newY));
+        }
+       
+        drawPhoto();
+    });
+
+    photoCanvas.addEventListener('mouseup', () => isDragging = false);
+    photoCanvas.addEventListener('mouseleave', () => isDragging = false);
+    
+    // Touch event listeners for panning on mobile
+    photoCanvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        isDragging = true;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        lastRenderX = renderState.x;
+        lastRenderY = renderState.y;
+    });
+
+    photoCanvas.addEventListener('touchmove', (e) => {
+        if (!isDragging) return;
+        const dx = e.touches[0].clientX - startX;
+        const dy = e.touches[0].clientY - startY;
+        
+        let newX = lastRenderX + dx;
+        let newY = lastRenderY + dy;
+
+        const maxX = cropState.x + cropState.width;
+        const minX = cropState.x + cropState.width - renderState.width;
+        const maxY = cropState.y + cropState.height;
+        const minY = cropState.y + cropState.height - renderState.height;
+
+        if (renderState.width > cropState.width) {
+             renderState.x = Math.min(maxX - cropState.width, Math.max(minX, newX));
+        } else {
+             renderState.x = Math.max(minX, Math.min(maxX - renderState.width, newX));
+        }
+        if (renderState.height > cropState.height) {
+            renderState.y = Math.min(maxY - cropState.height, Math.max(minY, newY));
+        } else {
+            renderState.y = Math.max(minY, Math.min(maxY - renderState.height, newY));
+        }
+       
+        drawPhoto();
+    });
+
+    photoCanvas.addEventListener('touchend', () => isDragging = false);
+
+    zoomInBtn.addEventListener('click', () => {
+        if (!originalImage) return;
+        centerZoom(1.1);
+    });
+
+    zoomOutBtn.addEventListener('click', () => {
+        if (!originalImage) return;
+        const newWidth = renderState.width * 0.9;
+        const newHeight = renderState.height * 0.9;
+
+        if (newWidth < cropState.width || newHeight < cropState.height) {
+             showMessage('Cannot zoom out further. The image must cover the crop box.');
+             return;
+        }
+        centerZoom(0.9);
+    });
+    
+    cropBtn.addEventListener('click', () => {
+        if (!originalImage) {
+            showMessage('Please upload an image first.');
+            return;
+        }
+        
+        const croppedCanvas = document.createElement('canvas');
+        const sourceX = (cropState.x - renderState.x) * (originalImage.width / renderState.width);
+        const sourceY = (cropState.y - renderState.y) * (originalImage.height / renderState.height);
+        const sourceWidth = originalImage.width * (cropState.width / renderState.width);
+        const sourceHeight = originalImage.height * (cropState.height / renderState.height);
+
+        croppedCanvas.width = sourceWidth;
+        croppedCanvas.height = sourceHeight;
+        const croppedCtx = croppedCanvas.getContext('2d');
+
+        croppedCtx.drawImage(
+            originalImage,
+            sourceX,
+            sourceY,
+            sourceWidth,
+            sourceHeight,
+            0,
+            0,
+            croppedCanvas.width,
+            croppedCanvas.height
+        );
+
+        croppedImage = new Image();
+        croppedImage.onload = () => {
+            photoCanvas.width = croppedImage.width;
+            photoCanvas.height = croppedImage.height;
+            ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+            ctx.drawImage(croppedImage, 0, 0);
+            
+            cropBox.classList.add('hidden');
+            showMessage('Image cropped successfully!');
+        };
+        croppedImage.src = croppedCanvas.toDataURL();
+    });
+
+    applyDetailsBtn.addEventListener('click', () => {
+        if (!croppedImage) {
+            showMessage('Please upload a photo first.');
+            return;
+        }
+        const updatedImage = new Image();
+        updatedImage.onload = () => {
+            ctx.clearRect(0, 0, photoCanvas.width, photoCanvas.height);
+            ctx.drawImage(updatedImage, 0, 0);
+            croppedImage = updatedImage;
+        };
+        updatedImage.src = applyDetailsToImage(croppedImage, true);
+        showMessage('Details applied!');
+    });
+
+    downloadBtn.addEventListener('click', () => {
+        downloadCurrentPhoto();
+    });
+    
+    downloadPrintableBtn.addEventListener('click', () => {
+        createAndDownloadPrintableSheet();
+    });
+
+    // Handle initial canvas setup and window resizing for responsiveness
+    const initCanvas = () => {
+        if (originalImage) {
+            photoCanvas.width = photoCanvas.parentElement.clientWidth;
+            photoCanvas.height = photoCanvas.parentElement.clientHeight;
+            fitImageToCropBox();
+            setupCropBox();
+        }
+    };
+    
+    window.addEventListener('load', initCanvas);
+    window.addEventListener('resize', initCanvas);
+
+</script>
+
+</body>
+</html>
